@@ -14,7 +14,7 @@ the time pays nothing for it.
 
 ## Settings
 
-One row in `/config`, under this plugin:
+Two rows in `/config`, under this plugin:
 
 - **Always show the UTC offset** (`alwaysOffset`, default on). Off, the offset follows the same rule as
   the date: it is printed on the first stamp and then only when it changes (DST, or a new system time
@@ -22,6 +22,12 @@ One row in `/config`, under this plugin:
   the offset lives only in an earlier stamp that a compaction or a transcript excerpt may not carry, and
   a bare `14:05:09` does not look incomplete, so a wrong UTC reading is silent rather than hedged. The
   system-prompt section states whichever rule is in force, and changing the row reloads the mod.
+- **Start every session with timestamps on** (`initiallyOn`, default off). On, each new session begins
+  stamped, so the time is there from the first turn without anyone asking for it — worth it when most
+  of your work is time-sensitive, and otherwise a standing cost in every session that isn't. It applies
+  only where the session has no stored switch yet, so a `/timestamps off` (or the model's own
+  `enabled: false`) holds for the rest of that session and survives a reload of the mod. The
+  system-prompt section and the tool's description both say which way the switch starts.
 
 ## Switching
 

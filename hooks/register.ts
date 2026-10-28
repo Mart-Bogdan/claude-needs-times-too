@@ -3,16 +3,20 @@ import { OFF_TEXT, TOOL, formatStamp, hasText, note, parseSwitch, reminder, time
 
 const REF = { plugin: 'date-time', key: 'timestamps' } as const
 
-// The alwaysOffset option, read once per load; a change in /config reloads the module.
+// The options, read once per load; a change in /config reloads the module.
 let alwaysOffset = true
+let initiallyOn = false
 
 /** The tool's name as the model calls it, from the name this plugin is loaded under. */
 function wireName($: EngineInterface) {
   return `mcp__${$.plugin.name}__${TOOL}`
 }
 
+// Nothing stored yet is the start of a session, so initiallyOn is simply what the
+// switch reads before anyone touches it. Switching off writes state and sticks,
+// and so survives a reload of the module, which runs register again.
 async function read($: EngineInterface) {
-  return (await $.state.get(REF)).value ?? { isOn: false, isOffPending: false }
+  return (await $.state.get(REF)).value ?? { isOn: initiallyOn, isOffPending: false }
 }
 
 /** The current time for a stamp in one conversation, recording the date and offset it shows. */
@@ -51,12 +55,14 @@ async function settle($: EngineInterface, agentId: string | undefined, b: Batch)
 
 export const register: Register = (on, options) => {
   alwaysOffset = options.alwaysOffset !== false
+  initiallyOn = options.initiallyOn === true
 
   on('session.start', async ($, e, next) => {
     await $.tool.register({
       name: TOOL,
       description:
-        'Turn harness timestamps on or off. When on, the current local time follows each user prompt and each batch of tool results. Off by default; turn on when the time matters, off when it does not.',
+        'Turn harness timestamps on or off. When on, the current local time follows each user prompt and each batch of tool results. ' +
+        (initiallyOn ? 'On from the start of this session; turn off when the time stops mattering.' : 'Off by default; turn on when the time matters, off when it does not.'),
       inputSchema: {
         type: 'object',
         properties: { enabled: { type: 'boolean', description: 'true to add timestamps, false to stop' } },
@@ -136,6 +142,6 @@ export const register: Register = (on, options) => {
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
-    return { sections: [...r.sections, { id: `${$.plugin.name}:time`, text: note(alwaysOffset, wireName($)), scope: 'session' }] }
+    return { sections: [...r.sections, { id: `${$.plugin.name}:time`, text: note(alwaysOffset, wireName($), initiallyOn), scope: 'session' }] }
   }).catch(($, e, next) => next(e))
 }

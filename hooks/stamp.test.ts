@@ -26,6 +26,13 @@ test('the note states the offset rule in force', () => {
   expect(note(false, 'mcp__date-time__timestamps')).toContain('any stamp where the UTC offset changes')
 })
 
+test('the note says which way the switch already stands', () => {
+  expect(note(true, 'mcp__date-time__timestamps')).toContain('They are OFF by default')
+  const on = note(true, 'mcp__date-time__timestamps', true)
+  expect(on).toContain('They are ON from the start of this session')
+  expect(on).toContain('enabled=false when the current time stops mattering')
+})
+
 test('the note names the tool as the model sees it, under any plugin name', () => {
   expect(note(true, 'mcp__date-time__timestamps')).toContain('Call the mcp__date-time__timestamps tool')
   expect(note(true, 'mcp__renamed__timestamps')).toContain('Call the mcp__renamed__timestamps tool')

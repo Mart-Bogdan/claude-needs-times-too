@@ -9,6 +9,12 @@
       "title": "Always show the UTC offset",
       "description": "Put the UTC offset on every stamp. Off, it is shown on the first stamp and when it changes, and a bare time cannot be read on its own.",
       "default": true
+    },
+    "initiallyOn": {
+      "type": "boolean",
+      "title": "Start every session with timestamps on",
+      "description": "Switch timestamps on as each session starts, instead of waiting for the model or you to ask. A later /timestamps off still holds for the rest of that session.",
+      "default": false
     }
   }
 }

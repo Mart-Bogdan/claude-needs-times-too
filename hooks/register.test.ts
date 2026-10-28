@@ -81,6 +81,35 @@ test('alwaysOffset false drops the offset after the first stamp', { options: { a
   expect(n[1]).toBe('<system-reminder>\nThe time is 06:49:26.\n</system-reminder>')
 })
 
+test('initiallyOn stamps from the first batch, with nobody switching it on', { options: { initiallyOn: true } }, async ($, on) => {
+  mock.clock(on, { now: new Date(2026, 9, 20, 6, 49, 26).getTime() })
+  const session = mock.session(on)
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'tool', index: 0, id: 'a', name: 'Read' }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: null }
+  })
+  for await (const _ of $.turn.step(STEP));
+  await $.session.append(result('a'))
+  const n = notes(session.appended())
+  expect(n.length).toBe(1)
+  expect(n[0]).toMatch(/^<system-reminder>\nThe time is 2026-10-20 06:49:26 [+-]\d\d:\d\d\.\n<\/system-reminder>$/)
+})
+
+test('initiallyOn does not undo a switch off', { options: { initiallyOn: true } }, async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'tool', index: 0, id: 'a', name: 'Read' }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: null }
+  })
+  await $.command.run(ts('off'))
+  for await (const _ of $.turn.step(STEP));
+  await $.session.append(result('a'))
+  for await (const _ of $.turn.step({ ...STEP, index: 1 }));
+  await $.session.append(result('a'))
+  expect(notes(session.appended()).map(t => t.includes('disabled'))).toEqual([true])
+})
+
 test('nothing while off; the off notice once', async ($, on) => {
   mock.clock(on)
   const session = mock.session(on)

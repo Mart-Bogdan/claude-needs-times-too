@@ -26,10 +26,14 @@ export const OFF_TEXT = 'Timestamps are now disabled. Times shown earlier in thi
  * The system-prompt section, worded for the offset rule the person configured.
  * `tool` is the tool's name as the model sees it, which depends on the name the
  * plugin is loaded under, so the caller reads it from `$` rather than TOOL.
+ * `initiallyOn` tells the model which way the switch is already set, since the
+ * section is composed once, at the start of the session.
  */
-export const note = (alwaysOffset: boolean, tool: string) =>
-  'The harness can add timestamps to the conversation. They are OFF by default. ' +
-  `Call the ${tool} tool with enabled=true when the current time matters (logs, deadlines, durations) and enabled=false when it no longer does; the person can switch them too. ` +
+export const note = (alwaysOffset: boolean, tool: string, initiallyOn = false) =>
+  'The harness can add timestamps to the conversation. ' +
+  (initiallyOn
+    ? `They are ON from the start of this session. Call the ${tool} tool with enabled=false when the current time stops mattering, and enabled=true to bring them back; the person can switch them too. `
+    : `They are OFF by default. Call the ${tool} tool with enabled=true when the current time matters (logs, deadlines, durations) and enabled=false when it no longer does; the person can switch them too. `) +
   'While on, each user prompt and each batch of tool results is followed by a <system-reminder> saying "The time is HH:MM:SS.", from the local clock. ' +
   'The first stamp after timestamps are switched on or the conversation is compacted, and any stamp where the local date changes, puts the date (YYYY-MM-DD) before the time; otherwise the last date shown still holds, and the stamp date overrides any earlier "Today\'s date" line. ' +
   (alwaysOffset
