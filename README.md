@@ -9,8 +9,19 @@ When timestamps are on:
 
 So the model has the time whenever it is about to answer or call a tool. The first stamp after switching on, or after a compaction, is full,
 `2026-10-19 14:05:09 -05:00`; after that the date appears only when the local date changes (past
-midnight) and the offset only when it changes (DST, or a new system time zone). They are off by default, so a session that doesn't need
+midnight), while the UTC offset stays on every stamp. They are off by default, so a session that doesn't need
 the time pays nothing for it.
+
+## Settings
+
+One row in `/config`, under this plugin:
+
+- **Always show the UTC offset** (`alwaysOffset`, default on). Off, the offset follows the same rule as
+  the date: it is printed on the first stamp and then only when it changes (DST, or a new system time
+  zone), which saves about four tokens a stamp. The cost is that a stamp no longer reads on its own —
+  the offset lives only in an earlier stamp that a compaction or a transcript excerpt may not carry, and
+  a bare `14:05:09` does not look incomplete, so a wrong UTC reading is silent rather than hedged. The
+  system-prompt section states whichever rule is in force, and changing the row reloads the mod.
 
 ## Switching
 

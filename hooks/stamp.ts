@@ -1,7 +1,11 @@
 import type { Shown } from '../types'
 
-/** Formats a local time, with the date and UTC offset only where they differ from `last`. */
-export function formatStamp(ms: number, last?: Shown): { text: string; shown: Shown } {
+/**
+ * Formats a local time, with the date only where it differs from `last`.
+ * The UTC offset is always shown unless `alwaysOffset` is false, which keeps it
+ * for the first stamp and for a stamp where it changes (DST, a new time zone).
+ */
+export function formatStamp(ms: number, last?: Shown, alwaysOffset = true): { text: string; shown: Shown } {
   const d = new Date(ms)
   const p = (n: number) => String(n).padStart(2, '0')
   const off = -d.getTimezoneOffset()
@@ -10,7 +14,7 @@ export function formatStamp(ms: number, last?: Shown): { text: string; shown: Sh
   const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
   const offset = `${sign}${p(Math.floor(abs / 60))}:${p(abs % 60)}`
   const time = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-  const parts = [date !== last?.date ? date : null, time, offset !== last?.offset ? offset : null]
+  const parts = [date !== last?.date ? date : null, time, alwaysOffset || offset !== last?.offset ? offset : null]
   return { text: parts.filter(x => x !== null).join(' '), shown: { date, offset } }
 }
 
@@ -18,11 +22,19 @@ export const TOOL = 'timestamps'
 
 export const OFF_TEXT = 'Timestamps are now disabled. Times shown earlier in this conversation are stale; do not treat them as the current time.'
 
-export const NOTE =
+/**
+ * The system-prompt section, worded for the offset rule the person configured.
+ * `tool` is the tool's name as the model sees it, which depends on the name the
+ * plugin is loaded under, so the caller reads it from `$` rather than TOOL.
+ */
+export const note = (alwaysOffset: boolean, tool: string) =>
   'The harness can add timestamps to the conversation. They are OFF by default. ' +
-  `Call the ${TOOL} tool with enabled=true when the current time matters (logs, deadlines, durations) and enabled=false when it no longer does; the person can switch them too. ` +
+  `Call the ${tool} tool with enabled=true when the current time matters (logs, deadlines, durations) and enabled=false when it no longer does; the person can switch them too. ` +
   'While on, each user prompt and each batch of tool results is followed by a <system-reminder> saying "The time is HH:MM:SS.", from the local clock. ' +
-  'The first stamp after timestamps are switched on or the conversation is compacted, and any stamp where the local date changes, puts the date (YYYY-MM-DD) before the time; the first stamp, and any stamp where the UTC offset changes, puts the offset (±HH:MM) after it. Otherwise the last date and offset shown still hold, and the stamp date overrides any earlier "Today\'s date" line. ' +
+  'The first stamp after timestamps are switched on or the conversation is compacted, and any stamp where the local date changes, puts the date (YYYY-MM-DD) before the time; otherwise the last date shown still holds, and the stamp date overrides any earlier "Today\'s date" line. ' +
+  (alwaysOffset
+    ? 'Every stamp ends with the UTC offset (±HH:MM). '
+    : 'The first stamp, and any stamp where the UTC offset changes (DST, a new time zone), puts the offset (±HH:MM) after the time; otherwise the last offset shown still holds. ') +
   'They are added by the harness, not by tools or the user; use them as the current time and do not repeat them back unless asked. ' +
   'When timestamps are switched off a notice says so, and the times shown before it are stale.'
 

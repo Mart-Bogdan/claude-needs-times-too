@@ -1,7 +1,15 @@
 import type { EngineInterface, Register } from 'claude-code'
-import { NOTE, OFF_TEXT, TOOL, formatStamp, hasText, parseSwitch, reminder, timeReminder } from './stamp'
+import { OFF_TEXT, TOOL, formatStamp, hasText, note, parseSwitch, reminder, timeReminder } from './stamp'
 
 const REF = { plugin: 'date-time', key: 'timestamps' } as const
+
+// The alwaysOffset option, read once per load; a change in /config reloads the module.
+let alwaysOffset = true
+
+/** The tool's name as the model calls it, from the name this plugin is loaded under. */
+function wireName($: EngineInterface) {
+  return `mcp__${$.plugin.name}__${TOOL}`
+}
 
 async function read($: EngineInterface) {
   return (await $.state.get(REF)).value ?? { isOn: false, isOffPending: false }
@@ -11,7 +19,7 @@ async function read($: EngineInterface) {
 async function stamp($: EngineInterface, agentId: string | undefined) {
   const s = await read($)
   const key = agentId ?? ''
-  const { text, shown } = formatStamp(await $.clock.now(), s.shown?.[key])
+  const { text, shown } = formatStamp(await $.clock.now(), s.shown?.[key], alwaysOffset)
   await $.state.set(REF, { ...s, shown: { ...s.shown, [key]: shown } })
   return text
 }
@@ -41,7 +49,9 @@ async function settle($: EngineInterface, agentId: string | undefined, b: Batch)
   await remind($, agentId)
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  alwaysOffset = options.alwaysOffset !== false
+
   on('session.start', async ($, e, next) => {
     await $.tool.register({
       name: TOOL,
@@ -58,7 +68,10 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('tool.call', { tool: 'mcp__date-time__timestamps' }, async ($, e) => {
+  // The tool is mcp__<plugin>__timestamps, and the plugin's own name is known only
+  // from $, which a matcher cannot reach. So dispatch on the suffix, then confirm.
+  on('tool.call', { tool: /^mcp__.+__timestamps$/ }, async ($, e, next) => {
+    if (e.tool !== wireName($)) return next(e)
     const isOn = (e as unknown as { enabled?: unknown }).enabled === true
     await $.state.set(REF, { isOn, isOffPending: false })
     return { result: isOn ? 'Timestamps are on.' : OFF_TEXT }
@@ -123,6 +136,6 @@ export const register: Register = on => {
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
-    return { sections: [...r.sections, { id: `${$.plugin.name}:time`, text: NOTE, scope: 'session' }] }
+    return { sections: [...r.sections, { id: `${$.plugin.name}:time`, text: note(alwaysOffset, wireName($)), scope: 'session' }] }
   }).catch(($, e, next) => next(e))
 }

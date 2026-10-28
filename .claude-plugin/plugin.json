@@ -1,6 +1,14 @@
 {
   "name": "date-time",
-  "version": "0.4.0",
+  "version": "0.5.0-bm",
   "description": "Optional timestamps after user prompts and tool batches, switched by the model or the person.",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "alwaysOffset": {
+      "type": "boolean",
+      "title": "Always show the UTC offset",
+      "description": "Put the UTC offset on every stamp. Off, it is shown on the first stamp and when it changes, and a bare time cannot be read on its own.",
+      "default": true
+    }
+  }
 }

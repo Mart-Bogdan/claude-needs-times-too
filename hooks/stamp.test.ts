@@ -1,16 +1,34 @@
 import { test, expect } from 'claude-code/testing'
-import { formatStamp, parseSwitch, timeReminder, hasText } from './stamp'
+import { formatStamp, note, parseSwitch, timeReminder, hasText } from './stamp'
 
 const T = '10:00:00 +00:00'
+const NOON = new Date(2026, 9, 19, 12).getTime()
 
-test('shows date and offset first, then only when they change', () => {
-  const noon = new Date(2026, 9, 19, 12).getTime()
-  const first = formatStamp(noon)
+test('by default every stamp keeps the offset and the date comes back when it changes', () => {
+  const first = formatStamp(NOON)
   expect(first.text).toMatch(/^2026-10-19 12:00:00 [+-]\d\d:\d\d$/)
-  expect(formatStamp(noon + 1000, first.shown).text).toBe('12:00:01')
-  expect(formatStamp(new Date(2026, 9, 20, 0, 0, 5).getTime(), first.shown).text).toBe('2026-10-20 00:00:05')
-  const moved = formatStamp(noon, { ...first.shown, offset: '+99:00' })
+  const off = first.shown.offset
+  expect(formatStamp(NOON + 1000, first.shown).text).toBe(`12:00:01 ${off}`)
+  expect(formatStamp(new Date(2026, 9, 20, 0, 0, 5).getTime(), first.shown).text).toBe(`2026-10-20 00:00:05 ${off}`)
+})
+
+test('alwaysOffset false shows the offset first, then only when it changes', () => {
+  const first = formatStamp(NOON, undefined, false)
+  expect(first.text).toMatch(/^2026-10-19 12:00:00 [+-]\d\d:\d\d$/)
+  expect(formatStamp(NOON + 1000, first.shown, false).text).toBe('12:00:01')
+  expect(formatStamp(new Date(2026, 9, 20, 0, 0, 5).getTime(), first.shown, false).text).toBe('2026-10-20 00:00:05')
+  const moved = formatStamp(NOON, { ...first.shown, offset: '+99:00' }, false)
   expect(moved.text).toBe(`12:00:00 ${first.shown.offset}`)
+})
+
+test('the note states the offset rule in force', () => {
+  expect(note(true, 'mcp__date-time__timestamps')).toContain('Every stamp ends with the UTC offset')
+  expect(note(false, 'mcp__date-time__timestamps')).toContain('any stamp where the UTC offset changes')
+})
+
+test('the note names the tool as the model sees it, under any plugin name', () => {
+  expect(note(true, 'mcp__date-time__timestamps')).toContain('Call the mcp__date-time__timestamps tool')
+  expect(note(true, 'mcp__renamed__timestamps')).toContain('Call the mcp__renamed__timestamps tool')
 })
 
 test('prompt reminder and switch parsing', () => {
