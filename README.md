@@ -38,6 +38,18 @@ Two rows in `/config`, under this plugin:
 Turning timestamps off leaves a one-time note saying the earlier times are stale, so the model
 does not keep treating the last one as the current time.
 
+## How long the switch lasts
+
+The switch belongs to one session, not to the conversation it is kept in:
+
+- Reloading the mod, or changing a setting, leaves it as it was.
+- Closing Claude loses it. Reopen or `--resume` that conversation and timestamps are off again, or
+  on where **Start every session with timestamps on** is set. Nothing in the conversation marks the
+  change, and the stamps already written stay in it, so the model can read an old one as the
+  current time. That is the case for the setting if you resume conversations often.
+- It covers the session at once, subagents included: switched off anywhere, it is off everywhere.
+  Each conversation still gets a full first stamp of its own.
+
 ## How it works
 
 - Each reminder is a separate meta row (`$.session.append`), so the TUI doesn't show it as something
@@ -48,6 +60,9 @@ does not keep treating the last one as the current time.
   has its result. Only after the last: a request's `tool_result` blocks must come before any text,
   and consecutive user rows are merged, so a reminder between two results would be refused.
 - `prompt.compose` adds one static, session-scoped section, so the prompt cache is unaffected.
+- The switch and each conversation's last-printed date and offset sit in `$.state`, which the host
+  holds for the session: a hot reload keeps them, the process exiting drops them. Nothing is
+  written through `$.store`, so there is no file to carry them into the next session.
 - Nothing already in the conversation is rewritten; stamps accumulate as stored rows.
 
 The engine's own `Today's date is …` reminder is left alone: engine rows can't be refused.
