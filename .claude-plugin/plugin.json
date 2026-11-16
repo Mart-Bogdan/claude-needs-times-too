@@ -1,7 +1,7 @@
 {
   "name": "date-time",
-  "version": "0.5.0-bm",
-  "description": "Optional timestamps after user prompts and tool batches, switched by the model or the person.",
+  "version": "0.6.0-bm",
+  "description": "Optional timestamps after user prompts, switched by the model or the person, and a current_time tool for the time mid-turn.",
   "types": "./types/index.d.ts",
   "userConfig": {
     "alwaysOffset": {

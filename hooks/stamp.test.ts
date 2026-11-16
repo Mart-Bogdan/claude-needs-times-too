@@ -38,6 +38,15 @@ test('the note names the tool as the model sees it, under any plugin name', () =
   expect(note(true, 'mcp__renamed__timestamps')).toContain('Call the mcp__renamed__timestamps tool')
 })
 
+test('the note says stamps follow prompts only and names the time tool', () => {
+  const n = note(true, 'mcp__renamed__timestamps')
+  expect(n).toContain('each user prompt is followed by')
+  expect(n).not.toContain('tool results')
+  expect(n).toContain('call the mcp__renamed__current_time tool')
+  expect(n).toContain('For a reading of the current time, call the mcp__renamed__current_time tool')
+  expect(n).not.toContain('logs, deadlines, durations')
+})
+
 test('prompt reminder and switch parsing', () => {
   expect(timeReminder(T)).toBe(`<system-reminder>\nThe time is ${T}.\n</system-reminder>`)
   expect(hasText([{ type: 'image' }])).toBe(false)
