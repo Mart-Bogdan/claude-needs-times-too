@@ -91,6 +91,27 @@ test('one stamp after a two-call batch, after its last result', async ($, on) =>
   expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'tool-result', 'note'])
 })
 
+// Code Mode stop-gap (anthropics/claude-code#110999): a batch that calls REPL gets no
+// stamp, with or without a Poll beside it; the next batch without REPL gets one again.
+test('no stamp after a batch that calls REPL, with or without Poll', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.327')
+  const calls = [['REPL'], ['REPL', 'Poll'], ['Poll']]
+  let step = 0
+  on('turn.step', async function* (_, e) {
+    const names = calls[step++] ?? []
+    for (const [i, name] of names.entries()) yield { kind: 'tool', index: i, id: `${e.index}-${i}`, name }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: null }
+  })
+  await $.command.run(ts('on'))
+  for (const [index, names] of calls.entries()) {
+    for await (const _ of $.turn.step({ ...STEP, index }));
+    for (const i of names.keys()) await $.session.append(result(`${index}-${i}`))
+  }
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'tool-result', 'tool-result', 'tool-result', 'note'])
+})
+
 test('no stamp after a subagent batch', async ($, on) => {
   mock.clock(on)
   const session = mock.session(on)

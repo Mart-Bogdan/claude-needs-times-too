@@ -63,11 +63,19 @@ async function remind($: EngineInterface, agentId: string | undefined) {
 // The tool calls of each conversation's latest model response, by agentId ('' for main).
 // The reminder goes after the batch's last result, never between two: the API wants a
 // request's tool_result blocks before any text, and consecutive user rows are merged.
-type Batch = { ids: Set<string>; done: Set<string>; isStreamed: boolean; isReminded: boolean }
+type Batch = { ids: Set<string>; done: Set<string>; isStreamed: boolean; isReminded: boolean; hasRepl: boolean }
 const batches = new Map<string, Batch>()
 
+// Stop-gap for Code Mode: no stamp after a batch that calls the REPL tool. In auto mode a
+// REPL call sent without a Poll returns its result as a repl-eval event, and a skill
+// loaded inside the script is stored before the stamp, so Claude Code resends that
+// message with the two text blocks swapped, dropping earlier thinking
+// (https://github.com/anthropics/claude-code/issues/110999). Every REPL batch is skipped,
+// not only that shape, in case REPL has other paths that reorder. Remove once fixed.
+const REPL_TOOL = 'REPL'
+
 async function settle($: EngineInterface, agentId: string | undefined, b: Batch) {
-  if (!b.isStreamed || b.isReminded || b.ids.size === 0) return
+  if (!b.isStreamed || b.isReminded || b.ids.size === 0 || b.hasRepl) return
   for (const id of b.ids) if (!b.done.has(id)) return
   b.isReminded = true
   await remind($, agentId)
@@ -151,10 +159,13 @@ export const register: Register = (on, options) => {
   // Main conversation only: a subagent never gets the note that explains a stamp.
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined || !(await stampsAfterTools($))) return yield* next(e)
-    const b: Batch = { ids: new Set(), done: new Set(), isStreamed: false, isReminded: false }
+    const b: Batch = { ids: new Set(), done: new Set(), isStreamed: false, isReminded: false, hasRepl: false }
     batches.set(e.agentId ?? '', b)
     for await (const c of next(e)) {
-      if (c.kind === 'tool') b.ids.add(c.id)
+      if (c.kind === 'tool') {
+        b.ids.add(c.id)
+        if (c.name === REPL_TOOL) b.hasRepl = true
+      }
       yield c
     }
     b.isStreamed = true
