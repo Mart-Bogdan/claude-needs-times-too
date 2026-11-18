@@ -30,6 +30,11 @@ function readingModel(on: Ctx[1]) {
   })
 }
 
+/** Makes the engine report `version` as its own. */
+function engine(on: Ctx[1], version: string) {
+  on('session.version', () => ({ value: { version, base: version.replace(/^(\d+\.\d+\.\d+(?:-dev)?).*$/, '$1') } }))
+}
+
 /** One model response, and its tool result stored. */
 async function toolBatch($: Ctx[0]) {
   for await (const _ of $.turn.step(STEP));
@@ -47,13 +52,96 @@ test('one reminder right after a prompt, the first one full', async ($, on) => {
   expect(session.appended().map(r => r.door)).toEqual(['prompt', 'note'])
 })
 
-test('no reminder after tool results', async ($, on) => {
+test('no reminder after tool results before 2.1.326', async ($, on) => {
   mock.clock(on)
   const session = mock.session(on)
+  engine(on, '2.1.325')
   readingModel(on)
   await $.command.run(ts('on'))
   await toolBatch($)
   expect(notes(session.appended())).toEqual([])
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result'])
+})
+
+test('a reminder after each batch of tool results from 2.1.326, dev builds included', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.326-dev.20261117.t101500.sha1a2b3c4')
+  readingModel(on)
+  await $.command.run(ts('on'))
+  await toolBatch($)
+  await toolBatch($)
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'note', 'tool-result', 'note'])
+  expect(notes(session.appended())[1]).toMatch(/^<system-reminder>\nThe time is \d\d:\d\d:\d\d [+-]\d\d:\d\d\.\n<\/system-reminder>$/)
+})
+
+test('one stamp after a two-call batch, after its last result', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.326')
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'tool', index: 0, id: 'a', name: 'Read' }
+    yield { kind: 'tool', index: 1, id: 'b', name: 'Read' }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: null }
+  })
+  await $.command.run(ts('on'))
+  for await (const _ of $.turn.step(STEP));
+  await $.session.append(result('a'))
+  await $.session.append(result('b'))
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'tool-result', 'note'])
+})
+
+test('no stamp after a subagent batch', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.326')
+  readingModel(on)
+  await $.command.run(ts('on'))
+  for await (const _ of $.turn.step({ ...STEP, agentId: 'sub' }));
+  await $.session.append({ ...result('a'), agentId: 'sub' })
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result'])
+})
+
+test('on 2.1.326 the off notice comes once, after the next tool batch', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.326')
+  readingModel(on)
+  await $.command.run(ts('on'))
+  await $.command.run(ts('off'))
+  await toolBatch($)
+  await toolBatch($)
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'note', 'tool-result'])
+  expect(notes(session.appended())[0]).toContain('disabled')
+})
+
+test('stampToolResults false keeps stamps to prompts on 2.1.326', { options: { stampToolResults: false } }, async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.326')
+  readingModel(on)
+  await $.command.run(ts('on'))
+  await toolBatch($)
+  await $.session.append(prompt('hello'))
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'prompt', 'note'])
+})
+
+test('nothing after tool results while off on 2.1.326', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  engine(on, '2.1.327')
+  readingModel(on)
+  await toolBatch($)
+  expect(session.appended().map(r => r.door)).toEqual(['tool-result'])
+})
+
+test('an unreadable engine version counts as old', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  on('session.version', () => ({ deny: 'no version here' }))
+  readingModel(on)
+  await $.command.run(ts('on'))
+  await toolBatch($)
   expect(session.appended().map(r => r.door)).toEqual(['tool-result'])
 })
 
@@ -63,6 +151,7 @@ test('no reminder after tool results', async ($, on) => {
 test('a prompt right after tool results gets its stamp after the prompt row', async ($, on) => {
   mock.clock(on)
   const session = mock.session(on)
+  engine(on, '2.1.325')
   readingModel(on)
   await $.command.run(ts('on'))
   await toolBatch($)
@@ -115,6 +204,7 @@ test('initiallyOn does not undo a switch off', { options: { initiallyOn: true } 
 test('nothing while off; the off notice once, at the next prompt, not after tool results', async ($, on) => {
   mock.clock(on)
   const session = mock.session(on)
+  engine(on, '2.1.325')
   readingModel(on)
   await $.command.run(ts('on'))
   await $.command.run(ts('off'))

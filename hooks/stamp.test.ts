@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { formatStamp, note, parseSwitch, timeReminder, hasText } from './stamp'
+import { formatStamp, isAtLeast, note, parseSwitch, timeReminder, hasText } from './stamp'
 
 const T = '10:00:00 +00:00'
 const NOON = new Date(2026, 9, 19, 12).getTime()
@@ -45,6 +45,26 @@ test('the note says stamps follow prompts only and names the time tool', () => {
   expect(n).toContain('call the mcp__renamed__current_time tool')
   expect(n).toContain('For a reading of the current time, call the mcp__renamed__current_time tool')
   expect(n).not.toContain('logs, deadlines, durations')
+})
+
+test('the note mentions tool results only where stamps follow them', () => {
+  const n = note(true, 'mcp__renamed__timestamps', false, true)
+  expect(n).toContain('each user prompt and each batch of tool results is followed by')
+  expect(n).toContain('only if you need more, call the mcp__renamed__current_time tool directly')
+  expect(n).toContain('around individual calls in a batch')
+  expect(n).toContain('While they are off, call the mcp__renamed__current_time tool whenever the current time matters')
+  expect(n).not.toContain('Stamps come only with user prompts')
+})
+
+test('version gate compares the numeric core', () => {
+  expect(isAtLeast('2.1.326', '2.1.326')).toBe(true)
+  expect(isAtLeast('2.1.327', '2.1.326')).toBe(true)
+  expect(isAtLeast('2.2.0', '2.1.326')).toBe(true)
+  expect(isAtLeast('2.1.326-dev', '2.1.326')).toBe(true)
+  expect(isAtLeast('2.1.325', '2.1.326')).toBe(false)
+  expect(isAtLeast('1.9.999', '2.1.326')).toBe(false)
+  expect(isAtLeast('unknown', '2.1.326')).toBe(false)
+  expect(isAtLeast(undefined, '2.1.326')).toBe(false)
 })
 
 test('prompt reminder and switch parsing', () => {

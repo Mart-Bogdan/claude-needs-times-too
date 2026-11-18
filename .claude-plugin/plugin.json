@@ -1,7 +1,7 @@
 {
   "name": "date-time",
-  "version": "0.6.0-bm",
-  "description": "Optional timestamps after user prompts, switched by the model or the person, and a current_time tool for the time mid-turn.",
+  "version": "0.7.0-bm",
+  "description": "Optional timestamps after user prompts and, on Claude Code 2.1.326 or later, after tool results, switched by the model or the person, and a current_time tool for the time mid-turn.",
   "types": "./types/index.d.ts",
   "userConfig": {
     "alwaysOffset": {
@@ -15,6 +15,12 @@
       "title": "Start every session with timestamps on",
       "description": "Switch timestamps on as each session starts, instead of waiting for the model or you to ask. A later /timestamps off still holds for the rest of that session.",
       "default": false
+    },
+    "stampToolResults": {
+      "type": "boolean",
+      "title": "Stamp after tool results too",
+      "description": "While timestamps are on, also stamp each batch of tool results, not only your prompts. Applies only on Claude Code 2.1.326 or later, where it no longer drops the model's earlier thinking; on older versions stamps follow prompts only, whatever this says.",
+      "default": true
     }
   }
 }

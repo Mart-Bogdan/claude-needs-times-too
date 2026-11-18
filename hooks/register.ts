@@ -1,11 +1,29 @@
 import type { EngineInterface, Register } from 'claude-code'
-import { NOW_TOOL, OFF_TEXT, TOOL, formatStamp, hasText, note, parseSwitch, reminder, timeReminder } from './stamp'
+import { NOW_TOOL, OFF_TEXT, TOOL, TOOL_STAMPS_SINCE, formatStamp, hasText, isAtLeast, note, parseSwitch, reminder, timeReminder } from './stamp'
 
 const REF = { plugin: 'date-time', key: 'timestamps' } as const
 
 // The options, read once per load; a change in /config reloads the module.
 let alwaysOffset = true
 let initiallyOn = false
+let stampToolResults = true
+
+// Whether stamps follow tool results here: the option, and an engine that has the
+// fix for anthropics/claude-code#110500. Settled once per load; the engine doesn't change.
+let afterTools: boolean | null = null
+
+/** Settles `afterTools` from the option and the engine's version; an unreadable version counts as old. */
+async function stampsAfterTools($: EngineInterface) {
+  if (afterTools === null) {
+    let isFixed = false
+    try {
+      const v = await $.session.version()
+      isFixed = isAtLeast(v.base ?? v.version, TOOL_STAMPS_SINCE)
+    } catch {}
+    afterTools = stampToolResults && isFixed
+  }
+  return afterTools
+}
 
 /** A tool's name as the model calls it, from the name this plugin is loaded under. */
 function wireName($: EngineInterface, tool: string = TOOL) {
@@ -33,22 +51,41 @@ async function remind($: EngineInterface, agentId: string | undefined) {
   const s = await read($)
   const append = (text: string) => $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] }, agentId })
   if (s.isOn) await append(timeReminder(await stamp($, agentId)))
-  else if (s.isOffPending) {
+  // The notice is owed to the main conversation: a subagent taking it would leave
+  // main's last stamp unmarked as stale.
+  else if (s.isOffPending && agentId === undefined) {
     // Cleared only once the notice is stored: a failed append leaves it pending for the next prompt.
     await append(reminder(OFF_TEXT))
     await $.state.set(REF, { isOn: false, isOffPending: false })
   }
 }
 
+// The tool calls of each conversation's latest model response, by agentId ('' for main).
+// The reminder goes after the batch's last result, never between two: the API wants a
+// request's tool_result blocks before any text, and consecutive user rows are merged.
+type Batch = { ids: Set<string>; done: Set<string>; isStreamed: boolean; isReminded: boolean }
+const batches = new Map<string, Batch>()
+
+async function settle($: EngineInterface, agentId: string | undefined, b: Batch) {
+  if (!b.isStreamed || b.isReminded || b.ids.size === 0) return
+  for (const id of b.ids) if (!b.done.has(id)) return
+  b.isReminded = true
+  await remind($, agentId)
+}
+
 export const register: Register = (on, options) => {
   alwaysOffset = options.alwaysOffset !== false
   initiallyOn = options.initiallyOn === true
+  stampToolResults = options.stampToolResults !== false
+  afterTools = null
+  batches.clear()
 
   on('session.start', async ($, e, next) => {
+    const tools = await stampsAfterTools($)
     await $.tool.register({
       name: TOOL,
       description:
-        'Turn harness timestamps on or off. When on, the current local time follows each user prompt. ' +
+        `Turn harness timestamps on or off. When on, the current local time follows each user prompt${tools ? ' and each batch of tool results' : ''}. ` +
         'For a single reading of the time, call current_time instead. ' +
         (initiallyOn ? 'On from the start of this session; turn off when the time stops mattering.' : 'Off by default; turn on when the time matters, off when it does not.'),
       inputSchema: {
@@ -61,7 +98,7 @@ export const register: Register = (on, options) => {
     await $.tool.register({
       name: NOW_TOOL,
       description:
-        'The current local date and time with its UTC offset, as YYYY-MM-DD HH:MM:SS ±HH:MM. Call it whenever the time matters during a turn: ' +
+        'The current local date and time with its UTC offset, as YYYY-MM-DD HH:MM:SS ±HH:MM. Call it whenever the time matters during a turn and no recent timestamp gives it: ' +
         'timing a step, saying how long something took, checking a deadline. Instant, read-only, works whether timestamps are on or off.',
       inputSchema: { type: 'object', properties: {} },
       isDeferred: false,
@@ -103,12 +140,42 @@ export const register: Register = (on, options) => {
     return { text: `Timestamps ${isOn ? 'on' : 'off'}.` }
   })
 
-  // Stamps follow prompts only, never tool results: Claude Code resends a tool-result
-  // message whose plugin row shares it with its own text ("Tool loaded.", the mid-turn
-  // notice, a skill body) with the text blocks reordered, which drops earlier thinking
-  // and rewrites the prompt cache (anthropics/claude-code#110500). The model asks the
-  // current_time tool for the time mid-turn instead.
-  // No .catch: retrying next(e) would store the row twice.
+  // Stamps follow tool results only on an engine with the fix and with the option on:
+  // before 2.1.326 Claude Code resends a tool-result message whose plugin row shares it
+  // with its own text ("Tool loaded.", the mid-turn notice, a skill body) with the text
+  // blocks reordered, which drops earlier thinking and rewrites the prompt cache
+  // (anthropics/claude-code#110500). Otherwise the model asks current_time mid-turn.
+
+  // Collects the response's tool call ids as they stream. Results can be stored before
+  // the stream ends, so whichever of the two comes last appends the reminder.
+  // Main conversation only: a subagent never gets the note that explains a stamp.
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId !== undefined || !(await stampsAfterTools($))) return yield* next(e)
+    const b: Batch = { ids: new Set(), done: new Set(), isStreamed: false, isReminded: false }
+    batches.set(e.agentId ?? '', b)
+    for await (const c of next(e)) {
+      if (c.kind === 'tool') b.ids.add(c.id)
+      yield c
+    }
+    b.isStreamed = true
+    try {
+      await settle($, e.agentId, b)
+    } catch {}
+  })
+
+  // No .catch here or on the prompt door: retrying next(e) would store the row twice.
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    const stored = await next(e)
+    try {
+      const b = batches.get(e.agentId ?? '')
+      if (b && (await stampsAfterTools($))) {
+        for (const c of e.message.content) if (c.type === 'tool_result' && typeof c.tool_use_id === 'string') b.done.add(c.tool_use_id)
+        await settle($, e.agentId, b)
+      }
+    } catch {}
+    return stored
+  })
+
   on('session.append', { door: 'prompt' }, async ($, e, next) => {
     const stored = await next(e)
     try {
@@ -132,6 +199,6 @@ export const register: Register = (on, options) => {
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
-    return { sections: [...r.sections, { id: `${$.plugin.name}:time`, text: note(alwaysOffset, wireName($), initiallyOn), scope: 'session' }] }
+    return { sections: [...r.sections, { id: `${$.plugin.name}:time`, text: note(alwaysOffset, wireName($), initiallyOn, await stampsAfterTools($)), scope: 'session' }] }
   }).catch(($, e, next) => next(e))
 }

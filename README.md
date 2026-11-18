@@ -3,15 +3,17 @@
 Claude Code gets a date, but not a time. This mod fixes that, a little cheekily.
 
 When timestamps are on, every typed prompt with text is followed by a hidden `<system-reminder>` saying
-`The time is HH:MM:SS.` During a turn, the model asks for the time with the `current_time` tool,
-which answers whether timestamps are on or off. The first stamp after switching on, or after a compaction, is full,
+`The time is HH:MM:SS.`, and on Claude Code 2.1.326 or later (unless you switch it off) so is each
+batch of tool results in the main conversation. Any
+time, the model can ask for the time with the `current_time` tool, which answers whether timestamps
+are on or off. The first stamp after switching on, or after a compaction, is full,
 `2026-10-19 14:05:09 -05:00`; after that the date appears only when the local date changes (past
 midnight), while the UTC offset stays on every stamp. They are off by default, so a session that doesn't need
 the time pays nothing for it.
 
 ## Settings
 
-Two rows in `/config`, under this plugin:
+Three rows in `/config`, under this plugin:
 
 - **Always show the UTC offset** (`alwaysOffset`, default on). Off, the offset follows the same rule as
   the date: it is printed on the first stamp and then only when it changes (DST, or a new system time
@@ -25,6 +27,15 @@ Two rows in `/config`, under this plugin:
   only where the session has no stored switch yet, so a `/timestamps off` (or the model's own
   `enabled: false`) holds for the rest of that session and survives a reload of the mod. The
   system-prompt section and the tool's description both say which way the switch starts.
+- **Stamp after tool results too** (`stampToolResults`, default on). On, a stamp also follows each
+  batch of tool results, so the model sees the time pass during a long turn. It takes effect only
+  where the session runs Claude Code 2.1.326 or later (read from the engine at load; a version that
+  can't be read counts as older), since earlier versions drop the model's earlier thinking when it
+  does (see *How it works*). Off, stamps follow prompts only, as on older versions, and the model
+  uses `current_time` mid-turn. Subagents get prompt stamps only, since the system-prompt section
+  that explains a stamp never reaches them. A conversation stamped this way and later resumed on
+  an older version may still lose earlier thinking once, on that version's first request; turn
+  this off if you switch between versions.
 
 ## Switching
 
@@ -46,18 +57,23 @@ The switch belongs to one session, not to the conversation it is kept in:
   change, and the stamps already written stay in it, so the model can read an old one as the
   current time. That is the case for the setting if you resume conversations often.
 - It covers the session at once, subagents included: switched off anywhere, it is off everywhere.
-  Each conversation still gets a full first stamp of its own.
+  Each conversation still gets a full first stamp of its own, and the off note goes to the main
+  conversation only.
 
 ## How it works
 
 - Each reminder is a separate meta row (`$.session.append`), so the TUI doesn't show it as something
   you typed, and tool results are never modified.
 - After a prompt: `session.append` on the `prompt` door appends the row once the prompt is stored.
-- Never after tool results. Up to 0.5 a row followed each batch of tool results, but Claude Code
-  resends such a message with its text blocks swapped whenever it adds text of its own to it
-  (`Tool loaded.` after ToolSearch, the mid-turn notice, a skill body), and swaps them back when it
-  reloads the conversation. Each change discards the model's earlier thinking and rewrites the
-  prompt cache ([anthropics/claude-code#110500](https://github.com/anthropics/claude-code/issues/110500)).
+- After tool results, only on Claude Code 2.1.326 or later and with **Stamp after tool results
+  too** on: `turn.step` collects the ids of a response's tool calls as it streams, and a
+  `session.append` hook on the `tool-result` door marks each one done; once both are complete, one
+  row follows the batch's last result, never one between two. Before 2.1.326, Claude Code resent
+  such a message with its text blocks swapped whenever it had added text of its own to it
+  (`Tool loaded.` after ToolSearch, the mid-turn notice, a skill body), and swapped them back when
+  it reloaded the conversation. Each change discarded the model's earlier thinking and rewrote the
+  prompt cache ([anthropics/claude-code#110500](https://github.com/anthropics/claude-code/issues/110500)),
+  so 0.6 stamped prompts only, and older engines still get that.
 - `current_time` is answered by the mod's own `tool.call` hook, which never passes the call on, so
   no permission prompt runs. It returns the full date and offset every time
   (`2026-10-19 14:05:09 -05:00`), since a tool result can't rely on an earlier stamp being in view.
