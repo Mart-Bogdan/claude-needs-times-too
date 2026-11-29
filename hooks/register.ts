@@ -1,5 +1,5 @@
 import type { EngineInterface, Register } from 'claude-code'
-import { NOW_TOOL, OFF_TEXT, TOOL, TOOL_STAMPS_SINCE, formatStamp, hasText, isAtLeast, note, parseSwitch, reminder, timeReminder } from './stamp'
+import { NOW_TOOL, OFF_TEXT, REPL_STAMPS_SINCE, TOOL, TOOL_STAMPS_SINCE, formatStamp, hasText, isAtLeast, note, parseSwitch, reminder, timeReminder } from './stamp'
 
 const REF = { plugin: 'date-time', key: 'timestamps' } as const
 
@@ -11,16 +11,20 @@ let stampToolResults = true
 // Whether stamps follow tool results here: the option, and an engine that has the
 // fix for anthropics/claude-code#110500. Settled once per load; the engine doesn't change.
 let afterTools: boolean | null = null
+// Whether a batch that calls REPL is stamped too: an engine with the fix for
+// anthropics/claude-code#110999. Settled together with `afterTools`.
+let afterRepl = false
 
-/** Settles `afterTools` from the option and the engine's version; an unreadable version counts as old. */
+/** Settles `afterTools` and `afterRepl` from the option and the engine's version; an unreadable version counts as old. */
 async function stampsAfterTools($: EngineInterface) {
   if (afterTools === null) {
-    let isFixed = false
+    let version: string | undefined
     try {
       const v = await $.session.version()
-      isFixed = isAtLeast(v.base ?? v.version, TOOL_STAMPS_SINCE)
+      version = v.base ?? v.version
     } catch {}
-    afterTools = stampToolResults && isFixed
+    afterTools = stampToolResults && isAtLeast(version, TOOL_STAMPS_SINCE)
+    afterRepl = isAtLeast(version, REPL_STAMPS_SINCE)
   }
   return afterTools
 }
@@ -66,16 +70,16 @@ async function remind($: EngineInterface, agentId: string | undefined) {
 type Batch = { ids: Set<string>; done: Set<string>; isStreamed: boolean; isReminded: boolean; hasRepl: boolean }
 const batches = new Map<string, Batch>()
 
-// Stop-gap for Code Mode: no stamp after a batch that calls the REPL tool. In auto mode a
+// Code Mode before 2.1.330: no stamp after a batch that calls the REPL tool. In auto mode a
 // REPL call sent without a Poll returns its result as a repl-eval event, and a skill
 // loaded inside the script is stored before the stamp, so Claude Code resends that
 // message with the two text blocks swapped, dropping earlier thinking
-// (https://github.com/anthropics/claude-code/issues/110999). Every REPL batch is skipped,
-// not only that shape, in case REPL has other paths that reorder. Remove once fixed.
+// (https://github.com/anthropics/claude-code/issues/110999, fixed in 2.1.330). Every REPL
+// batch is skipped there, not only that shape, in case REPL has other paths that reorder.
 const REPL_TOOL = 'REPL'
 
 async function settle($: EngineInterface, agentId: string | undefined, b: Batch) {
-  if (!b.isStreamed || b.isReminded || b.ids.size === 0 || b.hasRepl) return
+  if (!b.isStreamed || b.isReminded || b.ids.size === 0 || (b.hasRepl && !afterRepl)) return
   for (const id of b.ids) if (!b.done.has(id)) return
   b.isReminded = true
   await remind($, agentId)
@@ -86,6 +90,7 @@ export const register: Register = (on, options) => {
   initiallyOn = options.initiallyOn === true
   stampToolResults = options.stampToolResults !== false
   afterTools = null
+  afterRepl = false
   batches.clear()
 
   on('session.start', async ($, e, next) => {

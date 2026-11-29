@@ -29,6 +29,13 @@ export const NOW_TOOL = 'current_time'
 export const TOOL_STAMPS_SINCE = '2.1.326'
 
 /**
+ * The first Claude Code release with the same fix for Code Mode: in auto mode, a stamp after
+ * a REPL call whose script loaded a skill no longer swaps with the skill body on the next
+ * request (anthropics/claude-code#110999). Before it, REPL batches get no stamp.
+ */
+export const REPL_STAMPS_SINCE = '2.1.330'
+
+/**
  * True when `version` (`2.1.326`, `2.1.326-dev.…`) is at least `min`, compared on the
  * numeric core. A version that doesn't parse counts as older, so its stamps stay off.
  */

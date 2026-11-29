@@ -74,12 +74,13 @@ The switch belongs to one session, not to the conversation it is kept in:
   it reloaded the conversation. Each change discarded the model's earlier thinking and rewrote the
   prompt cache ([anthropics/claude-code#110500](https://github.com/anthropics/claude-code/issues/110500)),
   so 0.6 stamped prompts only, and older engines still get that.
-- A batch that calls the `REPL` tool (experimental Code Mode) gets no stamp, on any version. In
-  auto mode a REPL call sent without a `Poll` beside it, whose script loads a skill, still gets the
-  swap described above on 2.1.327
-  ([anthropics/claude-code#110999](https://github.com/anthropics/claude-code/issues/110999)), and
-  every REPL batch is skipped in case other REPL paths do the same. Prompts are still stamped, and
-  the model has `current_time`.
+- Before 2.1.330, a batch that calls the `REPL` tool (experimental Code Mode) gets no stamp. On
+  those engines, in auto mode, a REPL call sent without a `Poll` beside it, whose script loads a
+  skill, still gets the swap described above
+  ([anthropics/claude-code#110999](https://github.com/anthropics/claude-code/issues/110999), fixed
+  in 2.1.330). Every REPL batch is skipped there, in case other REPL paths do the same. Prompts are
+  still stamped, and the model has `current_time`. From 2.1.330, REPL batches are stamped like any
+  other. One stamp follows each top-level batch, never the calls a script makes inside it.
 - `current_time` is answered by the mod's own `tool.call` hook, which never passes the call on, so
   no permission prompt runs. It returns the full date and offset every time
   (`2026-10-19 14:05:09 -05:00`), since a tool result can't rely on an earlier stamp being in view.
