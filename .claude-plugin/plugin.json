@@ -1,6 +1,6 @@
 {
   "name": "date-time",
-  "version": "0.7.2-bm",
+  "version": "0.7.3-bm",
   "description": "Optional timestamps after user prompts and, on Claude Code 2.1.326 or later, after tool results, switched by the model or the person, and a current_time tool for the time mid-turn.",
   "types": "./types/index.d.ts",
   "userConfig": {

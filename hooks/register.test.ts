@@ -250,6 +250,28 @@ test('nothing while off; the off notice once, at the next prompt, not after tool
   expect(session.appended().map(r => r.door)).toEqual(['tool-result', 'prompt', 'note', 'prompt'])
 })
 
+/** Starts the session and returns each tool the plugin registered, in order, with its deferral. */
+async function registeredTools($: Ctx[0], on: Ctx[1]) {
+  const seen: [string, boolean | undefined][] = []
+  on('tool.register', (_, e) => {
+    seen.push([e.name, e.isDeferred])
+    return { value: { tool: `mcp__date-time__${e.name}` } }
+  })
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => e)
+  engine(on, '2.1.330')
+  await $.session.start({ cwd: '.', surface: null, isInteractive: false })
+  return seen
+}
+
+test('both tools load up front when stamps start off', async ($, on) => {
+  expect(await registeredTools($, on)).toEqual([['timestamps', false], ['current_time', false]])
+})
+
+test('initiallyOn defers timestamps, but not current_time', { options: { initiallyOn: true } }, async ($, on) => {
+  expect(await registeredTools($, on)).toEqual([['timestamps', true], ['current_time', false]])
+})
+
 test('current_time answers with the full date and offset, on or off, and appends nothing', async ($, on) => {
   mock.clock(on, { now: new Date(2026, 9, 20, 6, 49, 26).getTime() })
   const session = mock.session(on)

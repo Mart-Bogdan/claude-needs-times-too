@@ -106,7 +106,10 @@ export const register: Register = (on, options) => {
         properties: { enabled: { type: 'boolean', description: 'true to add timestamps, false to stop' } },
         required: ['enabled'],
       },
-      isDeferred: false,
+      // Switched on from the start, the tool is needed only to turn stamps off,
+      // and the system-prompt section already names it, so it can wait behind
+      // ToolSearch. Off at the start, it is the model's only way to turn them on.
+      isDeferred: initiallyOn,
     })
     await $.tool.register({
       name: NOW_TOOL,
