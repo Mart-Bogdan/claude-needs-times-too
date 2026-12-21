@@ -11,6 +11,11 @@ are on or off. The first stamp after switching on, or after a compaction, is ful
 midnight), while the UTC offset stays on every stamp. They are off by default, so a session that doesn't need
 the time pays nothing for it.
 
+Stamps go to the main conversation only. Subagents and workflow agents get no stamps, on their prompts
+or on their tool results, but they can call `current_time`. Their first message is the task prompt, and a
+stamp there would differ, to the second, between agents started together, so their requests would stop
+sharing the same opening text.
+
 ## Settings
 
 Three rows in `/config`, under this plugin:
@@ -32,8 +37,7 @@ Three rows in `/config`, under this plugin:
   where the session runs Claude Code 2.1.326 or later (read from the engine at load; a version that
   can't be read counts as older), since earlier versions drop the model's earlier thinking when it
   does (see *How it works*). Off, stamps follow prompts only, as on older versions, and the model
-  uses `current_time` mid-turn. Subagents get prompt stamps only, since the system-prompt section
-  that explains a stamp never reaches them. A conversation stamped this way and later resumed on
+  uses `current_time` mid-turn. A conversation stamped this way and later resumed on
   an older version may still lose earlier thinking once, on that version's first request; turn
   this off if you switch between versions.
 
@@ -56,15 +60,18 @@ The switch belongs to one session, not to the conversation it is kept in:
   on where **Start every session with timestamps on** is set. Nothing in the conversation marks the
   change, and the stamps already written stay in it, so the model can read an old one as the
   current time. That is the case for the setting if you resume conversations often.
-- It covers the session at once, subagents included: switched off anywhere, it is off everywhere.
-  Each conversation still gets a full first stamp of its own, and the off note goes to the main
-  conversation only.
+- It covers the session at once: a subagent that calls the `timestamps` tool switches the main
+  conversation's stamps on or off, though it gets none itself.
 
 ## How it works
 
 - Each reminder is a separate meta row (`$.session.append`), so the TUI doesn't show it as something
   you typed, and tool results are never modified.
-- After a prompt: `session.append` on the `prompt` door appends the row once the prompt is stored.
+- After a prompt: `session.append` on the `prompt` door appends the row once the prompt is stored,
+  in the main conversation only. A row with an `agentId` (a subagent's task prompt, a `SendMessage`
+  to it, a workflow agent's prompt) is passed through unstamped. By Claude Code 2.1.353 (not yet on
+  2.1.325) a subagent's task prompt comes through this door, and Claude Code puts the stamp into the agent's
+  first message, ahead of CLAUDE.md.
 - After tool results, only on Claude Code 2.1.326 or later and with **Stamp after tool results
   too** on: `turn.step` collects the ids of a response's tool calls as it streams, and a
   `session.append` hook on the `tool-result` door marks each one done; once both are complete, one

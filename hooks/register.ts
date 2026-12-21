@@ -195,10 +195,14 @@ export const register: Register = (on, options) => {
     return stored
   })
 
+  // Main conversation only, as for tool results. A subagent's task prompt is its first
+  // message, and a stamp there differs by the second between agents started together,
+  // so it would split the request prefix they otherwise share; subagents rarely need the
+  // time and can call current_time when they do.
   on('session.append', { door: 'prompt' }, async ($, e, next) => {
     const stored = await next(e)
     try {
-      if (hasText(e.message.content)) await remind($, e.agentId)
+      if (e.agentId === undefined && hasText(e.message.content)) await remind($, e.agentId)
     } catch {}
     return stored
   })

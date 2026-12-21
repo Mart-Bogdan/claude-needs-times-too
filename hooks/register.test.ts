@@ -136,6 +136,16 @@ test('no stamp after a subagent batch', async ($, on) => {
   expect(session.appended().map(r => r.door)).toEqual(['tool-result'])
 })
 
+test('no stamp after a subagent prompt, its first or a later one', async ($, on) => {
+  mock.clock(on)
+  const session = mock.session(on)
+  await $.command.run(ts('on'))
+  await $.session.append({ ...prompt('task'), agentId: 'sub' })
+  await $.session.append({ ...prompt('follow-up'), agentId: 'sub' })
+  await $.session.append(prompt('hello'))
+  expect(session.appended().map(r => r.door)).toEqual(['prompt', 'prompt', 'prompt', 'note'])
+})
+
 test('on 2.1.326 the off notice comes once, after the next tool batch', async ($, on) => {
   mock.clock(on)
   const session = mock.session(on)

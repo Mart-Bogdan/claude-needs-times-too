@@ -1,7 +1,7 @@
 {
   "name": "date-time",
-  "version": "0.7.3-bm",
-  "description": "Optional timestamps after user prompts and, on Claude Code 2.1.326 or later, after tool results, switched by the model or the person, and a current_time tool for the time mid-turn.",
+  "version": "0.8.0-bm",
+  "description": "Optional timestamps in the main conversation after user prompts and, on Claude Code 2.1.326 or later, after tool results, switched by the model or the person, and a current_time tool for the time mid-turn. Subagents get no stamps.",
   "types": "./types/index.d.ts",
   "userConfig": {
     "alwaysOffset": {
